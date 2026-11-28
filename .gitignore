@@ -1,0 +1,26 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Datasets, latent caches, checkpoints & generated artifacts
+data/
+checkpoints/
+outputs/
+*.pt
+*.pth
+*.safetensors
+*.npy
+*.npz
+
+# Environment & IDE
+.env
+.env.*
+.DS_Store
+.ipynb_checkpoints/
