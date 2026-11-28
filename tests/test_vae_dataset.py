@@ -67,7 +67,7 @@ def test_build_stratified_splits_deduplication_and_rare_classes(tmp_path: Path):
     # Exact duplicate of a_0.png
     Image.new("RGB", (16, 16), color=(0, 0, 0)).save(cls_a / "a_dup.png")
     for i in range(25):
-        Image.new("RGB", (16, 16), color=(0, i * 10, 0)).save(cls_b / f"b_{i}.png")
+        Image.new("RGB", (16, 16), color=(0, (i + 1) * 10, 0)).save(cls_b / f"b_{i}.png")
 
     manifest = build_stratified_splits(
         tmp_path, val_ratio=0.2, test_ratio=0.2, rare_class_threshold=15, seed=42
