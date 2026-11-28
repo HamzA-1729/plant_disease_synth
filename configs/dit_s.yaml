@@ -1,0 +1,42 @@
+# ==============================================================================
+# Latent DiT-S/2 (~32.5M params): Main Production Training Configuration
+# ==============================================================================
+
+seed: 42
+
+data:
+  dataset_name: "plantvillage"
+  image_size: 256
+  latent_size: 32
+  latent_channels: 4
+  num_classes: 38
+  rare_class_threshold: 500
+  latent_scale: 0.18215
+
+model:
+  patch_size: 2             # 32 / 2 = 16x16 = 256 tokens
+  in_channels: 4
+  out_channels: 4           # Flow matching predicts velocity only (no learned variance)
+  hidden_dim: 384
+  depth: 12
+  num_heads: 6
+  mlp_ratio: 4.0
+  num_classes: 38           # Null CFG class is index 38
+  time_scale: 1000.0
+
+training:
+  batch_size: 128
+  max_steps: 100000
+  lr: 1.0e-4
+  weight_decay: 0.0
+  grad_clip: 1.0
+  ema_decay: 0.9999         # Warm-up EMA: min(ema_decay, (1 + n) / (10 + n))
+  label_dropout: 0.10
+  timestep_sampling: "logit_normal"   # Lock winner from Gate 3 ablation
+  log_interval: 200
+  ckpt_interval: 5000
+
+sampling:
+  num_steps: 20
+  cfg_scale: 2.0
+  solver: "euler"
