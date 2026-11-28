@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "plant_disease_synth: Latent DiT Flow Matching for Rare-Class Plant Disease Synthesis"
+version: "0.1.0"
+license: MIT
+authors:
+  - family-names: "Hamza"
+repository-code: "https://github.com/HamzA-1729/plant_disease_synth"
