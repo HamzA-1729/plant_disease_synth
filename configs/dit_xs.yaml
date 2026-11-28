@@ -1,0 +1,42 @@
+# ==============================================================================
+# Latent DiT-XS/2 (~9.8M params): Pipeline Smoke Test & Timestep Ablation
+# ==============================================================================
+
+seed: 42
+
+data:
+  dataset_name: "plantvillage"
+  image_size: 256
+  latent_size: 32
+  latent_channels: 4
+  num_classes: 38
+  rare_class_threshold: 500
+  latent_scale: 0.18215
+
+model:
+  patch_size: 2             # 32 / 2 = 16x16 = 256 tokens
+  in_channels: 4
+  out_channels: 4           # Flow matching predicts velocity only (no learned variance)
+  hidden_dim: 256
+  depth: 8
+  num_heads: 4
+  mlp_ratio: 4.0
+  num_classes: 38           # Null CFG class is index 38
+  time_scale: 1000.0
+
+training:
+  batch_size: 128
+  max_steps: 5000
+  lr: 1.0e-4
+  weight_decay: 0.0
+  grad_clip: 1.0
+  ema_decay: 0.9999         # Warm-up EMA: min(ema_decay, (1 + n) / (10 + n))
+  label_dropout: 0.10
+  timestep_sampling: "logit_normal"   # "logit_normal" (SD3) or "uniform"
+  log_interval: 100
+  ckpt_interval: 1000
+
+sampling:
+  num_steps: 20
+  cfg_scale: 2.0
+  solver: "euler"
