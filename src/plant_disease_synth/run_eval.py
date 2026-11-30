@@ -103,7 +103,6 @@ def _train_or_load_judge(
     return judge
 
 
-@torch.no_grad()
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Gate 1 (VAE) & Gate 4 (Class-Fidelity).")
     parser.add_argument("--image-root", type=Path, required=True)
@@ -142,12 +141,13 @@ def main() -> None:
         num_workers=2,
     )
     y_true, preds_raw, preds_recon = [], [], []
-    for imgs, labels in val_loader:
-        imgs = imgs.to(device)
-        y_true.extend(labels.tolist())
-        preds_raw.extend(judge(_to_imagenet_norm(imgs)).argmax(dim=-1).cpu().tolist())
-        recon = vae.decode(vae.encode(imgs, sample=False))
-        preds_recon.extend(judge(_to_imagenet_norm(recon)).argmax(dim=-1).cpu().tolist())
+    with torch.no_grad():
+        for imgs, labels in val_loader:
+            imgs = imgs.to(device)
+            y_true.extend(labels.tolist())
+            preds_raw.extend(judge(_to_imagenet_norm(imgs)).argmax(dim=-1).cpu().tolist())
+            recon = vae.decode(vae.encode(imgs, sample=False))
+            preds_recon.extend(judge(_to_imagenet_norm(recon)).argmax(dim=-1).cpu().tolist())
 
     acc_raw = float(accuracy_score(y_true, preds_raw))
     acc_recon = float(accuracy_score(y_true, preds_recon))
@@ -173,21 +173,22 @@ def main() -> None:
     gen_preds: list[int] = []
     gen = torch.Generator(device=device).manual_seed(42)
 
-    for start in range(0, len(requested), args.batch_size):
-        chunk = requested[start : start + args.batch_size]
-        y_batch = torch.tensor(chunk, dtype=torch.long, device=device)
-        latents = sample_flow_euler(
-            dit,
-            (len(chunk), 4, 32, 32),
-            num_steps=args.num_steps,
-            y=y_batch,
-            cfg_scale=args.cfg_scale,
-            null_class_idx=len(class_names),
-            device=device,
-            generator=gen,
-        )
-        imgs = vae.decode(latents)
-        gen_preds.extend(judge(_to_imagenet_norm(imgs)).argmax(dim=-1).cpu().tolist())
+    with torch.no_grad():
+        for start in range(0, len(requested), args.batch_size):
+            chunk = requested[start : start + args.batch_size]
+            y_batch = torch.tensor(chunk, dtype=torch.long, device=device)
+            latents = sample_flow_euler(
+                dit,
+                (len(chunk), 4, 32, 32),
+                num_steps=args.num_steps,
+                y=y_batch,
+                cfg_scale=args.cfg_scale,
+                null_class_idx=len(class_names),
+                device=device,
+                generator=gen,
+            )
+            imgs = vae.decode(latents)
+            gen_preds.extend(judge(_to_imagenet_norm(imgs)).argmax(dim=-1).cpu().tolist())
 
     gate4 = evaluate_class_fidelity(gen_preds, requested, class_names, min_overall_acc=0.70)
     rare_fidelity = {class_names[cid]: gate4.per_class_accuracy[class_names[cid]] for cid in rare_ids}
