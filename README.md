@@ -56,12 +56,20 @@ To avoid cherry-picking visual grids, all gates are locked prior to GPU training
 
 ## Repository Structure
 
+> For a full system blueprint (all models, parameter counts, tensor shapes, and design decisions), see **[ARCHITECTURE.md](ARCHITECTURE.md)**, **[docs/MODEL_CARD.md](docs/MODEL_CARD.md)**, and **[docs/DATASET_CARD.md](docs/DATASET_CARD.md)**.
+
 ```text
 plant_disease_synth/
 ├── README.md
+├── ARCHITECTURE.md                  # Full system blueprint, model inventory & tensor flow
 ├── LICENSE
+├── CONTRIBUTING.md
+├── CITATION.cff
+├── .pre-commit-config.yaml
 ├── pyproject.toml
 ├── Dockerfile
+├── assets/
+│   └── dit_s_step25000_grid.png     # 25k-step DiT-S/2 256x256 rare-class sample grid
 ├── configs/
 │   ├── dit_xs.yaml                  # ~9.8M smoke-test & ablation config
 │   └── dit_s.yaml                   # ~32.5M main production config
@@ -75,20 +83,38 @@ plant_disease_synth/
 │   ├── dit.py                       # Latent DiT with AdaLN-Zero (adapted from P1 v0.1.0)
 │   ├── flow.py                      # FlowMatchingLoss (uniform/logit-normal) & Euler/Heun/CFG
 │   ├── vae.py                       # Frozen sd-vae-ft-mse wrapper (0.18215 scale, fp32 decode)
-│   ├── dataset.py                   # Pinned PlantVillage loader, leak-checked splits, latent cache
-│   ├── train.py                     # Auto bf16/fp16+GradScaler, warm-up EMA, Drive resume
-│   ├── classifier_utility.py        # VAE gate, class-fidelity check, 4-way downstream eval
+│   ├── dataset.py                   # SHA-256 deduplicated splits & LatentCacheDataset
+│   ├── prepare_cache.py             # Resumable CLI for splits & fp16 VAE latent caching
+│   ├── train.py                     # Auto bf16/fp16+GradScaler, WarmupEMA, Drive resume
+│   ├── classifier_utility.py        # VAE gate, class-fidelity check, multi-seed CI utilities
+│   ├── run_eval.py                  # 1-command GPU runner for Gates 1 & 4
 │   └── serve.py                     # OpenAI-shaped /v1/images/generations FastAPI server
 └── tests/                           # Fast CPU unit tests
 ```
 
 ---
 
-## Quickstart
+## Quickstart & Serving
 
 ```bash
 uv sync
 uv run pytest -v -m "not slow"
+```
+
+### OpenAI-Shaped Image Generation API (`POST /v1/images/generations`)
+```bash
+curl -X POST http://localhost:8000/v1/images/generations \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $PLANT_SYNTH_API_KEY" \
+  -d '{
+    "model": "plant-disease-dit-s2",
+    "prompt": "apple cedar apple rust",
+    "n": 2,
+    "size": "256x256",
+    "steps": 25,
+    "cfg_scale": 2.5,
+    "seed": 42
+  }'
 ```
 
 ---
