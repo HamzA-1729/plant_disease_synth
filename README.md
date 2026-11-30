@@ -30,6 +30,18 @@ Synthetic 256x256 RGB Rare-Class Leaves
 
 ---
 
+## Generated `256×256` RGB Rare-Class Samples (`DiT-S/2`, 25k Steps, 25 Euler Steps, CFG=2.5)
+
+![DiT-S/2 25k-Step Samples](assets/dit_s_step25000_grid.png)
+
+*Figure 1: 16 synthetic `256×256` RGB leaves (first 9 tiles = all 9 PlantVillage rare classes with `< 500` train images) generated from pure Gaussian noise using our from-scratch `32.5M` `LatentDiT-S/2` (25 Euler steps, `CFG=2.5`, `fp32` VAE decode).*
+
+### Training & Gate 2 Summary (NVIDIA L4, `bfloat16`, `batch_size=128`)
+* **PlantVillage Provenance:** `spMohanty/PlantVillage-Dataset` commit `7f7ecc7e1eaca78107e3affe7cb5abd9427e139a` (`38` classes, **`9` rare classes `< 500`**, **`21` exact SHA-256 duplicates removed**).
+* **Throughput (`DiT-S/2`, ~32.5M params):** **`2.44 steps/s`** in native `torch.bfloat16` (`25,000` steps completed cleanly; velocity MSE dropped from `0.7729` at step 200 → **`0.5702`** at step 25,000; Warm-up EMA reached `0.99964`).
+
+---
+
 ## Pre-Registered Evaluation Protocol & Pass/Fail Gates
 
 To avoid cherry-picking visual grids, all gates are locked prior to GPU training:
