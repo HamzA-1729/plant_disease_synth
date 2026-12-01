@@ -36,9 +36,15 @@ Synthetic 256x256 RGB Rare-Class Leaves
 
 *Figure 1: 16 synthetic `256×256` RGB leaves (first 9 tiles = all 9 PlantVillage rare classes with `< 500` train images) generated from pure Gaussian noise using our from-scratch `32.5M` `LatentDiT-S/2` (25 Euler steps, `CFG=2.5`, `fp32` VAE decode).*
 
-### Training & Gate 2 Summary (NVIDIA L4, `bfloat16`, `batch_size=128`)
+### Training & Pre-Registered Gate Results (NVIDIA L4/T4, `DiT-S/2` ~32.5M params)
+
 * **PlantVillage Provenance:** `spMohanty/PlantVillage-Dataset` commit `7f7ecc7e1eaca78107e3affe7cb5abd9427e139a` (`38` classes, **`9` rare classes `< 500`**, **`21` exact SHA-256 duplicates removed**).
-* **Throughput (`DiT-S/2`, ~32.5M params):** **`2.44 steps/s`** in native `torch.bfloat16` (`25,000` steps completed cleanly; velocity MSE dropped from `0.7729` at step 200 → **`0.5702`** at step 25,000; Warm-up EMA reached `0.99964`).
+* **Gate 2 — Throughput (`DiT-S/2`, `bfloat16`, `batch_size=128`):** **`2.44 steps/s`** on NVIDIA L4 (`25,000` steps completed; velocity MSE `0.7729` → **`0.5702`**; Warm-up EMA `0.99964`).
+
+| Gate | Pre-Registered Threshold | Measured Result | Status |
+| :--- | :--- | :--- | :---: |
+| **Gate 1 — VAE Lesion-Preservation** (`val`, `fp32` decode) | Overall drop $\le 2.0\text{ pp}$, Rare F1 drop $\le 5.0\text{ pp}$ | Overall: `98.93%` → `97.40%` (**`-1.53 pp`**)<br>Rare macro-F1: `98.07%` → `95.41%` (**`-2.66 pp`**) | **PASS** |
+| **Gate 4 — Class-Fidelity** (`DiT-S/2` step `20k`, `8 × 38 = 304` images, `CFG=2.5`) | Overall top-1 $\ge 70.0\%$ | **Overall: `98.68%`** (`37/38` classes at `100%`; `Tomato___Early_blight` at `50%`)<br>**All 9 Rare Classes: `100.0%`** | **PASS** |
 
 ---
 
