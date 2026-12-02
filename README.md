@@ -46,6 +46,19 @@ Synthetic 256x256 RGB Rare-Class Leaves
 | **Gate 1 — VAE Lesion-Preservation** (`val`, `fp32` decode) | Overall drop $\le 2.0\text{ pp}$, Rare F1 drop $\le 5.0\text{ pp}$ | Overall: `98.93%` → `97.40%` (**`-1.53 pp`**)<br>Rare macro-F1: `98.07%` → `95.41%` (**`-2.66 pp`**) | **PASS** |
 | **Gate 4 — Class-Fidelity** (`DiT-S/2` step `20k`, `8 × 38 = 304` images, `CFG=2.5`) | Overall top-1 $\ge 70.0\%$ | **Overall: `98.68%`** (`37/38` classes at `100%`; `Tomato___Early_blight` at `50%`)<br>**All 9 Rare Classes: `100.0%`** | **PASS** |
 
+### Gate 5 — 4-Way Downstream Classifier Utility (`ResNet-18`, 3 Seeds `{42, 1337, 2024}`, 95% CIs)
+
+| Condition | PlantVillage `test` Acc (`n=5,429`) | PlantVillage Rare Macro-F1 (`9` classes) | PlantDoc Field Acc (`n=228`) | PlantDoc Macro-F1 |
+| :--- | :---: | :---: | :---: | :---: |
+| **(a) Real-Only** | `0.9784 ± 0.0105` | `0.9728 ± 0.0105` | `0.1477 ± 0.0160` | `0.1079 ± 0.0184` |
+| **(b) Class-Weighted Loss** | `0.9766 ± 0.0121` | `0.9499 ± 0.0202` | `0.1418 ± 0.0461` | `0.0970 ± 0.0291` |
+| **(c) Classic Aug (Flips/Crops/Jitter)** | `0.9784 ± 0.0116` | `0.9555 ± 0.0183` | **`0.1930 ± 0.0430`** | **`0.1248 ± 0.0261`** |
+| **(d) Classic Aug + `1,665` DiT-S/2 Synth** | **`0.9842 ± 0.0024`** | **`0.9738 ± 0.0090`** | `0.1608 ± 0.0160` | `0.1109 ± 0.0151` |
+
+> **Honest Scientific Takeaway:**
+> 1. **In-Domain (`PlantVillage test`):** Adding `1,665` synthetic rare-class leaves from `DiT-S/2` achieved the highest overall accuracy (`98.42% ± 0.24%`, ~4× tighter seed variance) and highest rare-class macro-F1 (`97.38% ± 0.90%`, `+1.83 pp` over classic aug alone), though CIs overlap with `a_real_only` near the 98% ceiling.
+> 2. **Out-of-Distribution Field Photos (`PlantDoc`):** All models dropped from `~98%` to `14%–19%`, and **classic augmentation (`19.30%`) outperformed synthetic augmentation (`16.08%`)**. Because `DiT-S/2` trains on PlantVillage's lab-background images, synthetic data reinforces in-domain rare classes but **cannot solve domain shift** to messy outdoor field backgrounds.
+
 ---
 
 ## Pre-Registered Evaluation Protocol & Pass/Fail Gates
