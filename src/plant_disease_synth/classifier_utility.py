@@ -105,14 +105,18 @@ def compute_rare_macro_f1(
 
 
 def summarize_multi_seed_metrics(scores: Sequence[float]) -> SeedSummary:
-    """Compute mean, sample std, and 95% CI half-width across multiple seeds."""
+    """Compute mean, sample std, and exact Student-t 95% CI half-width across multiple seeds."""
     if len(scores) < 2:
         raise ValueError(f"Expected >= 2 seed scores for CI, got {len(scores)}.")
+    from scipy.stats import t as student_t
+
     arr = np.asarray(scores, dtype=np.float64)
+    n = len(arr)
     mean = float(arr.mean())
     std = float(arr.std(ddof=1))
-    ci95 = 1.96 * std / math.sqrt(len(arr))
-    return SeedSummary(n_seeds=len(arr), mean=mean, std=std, ci95_half_width=ci95)
+    t_crit = float(student_t.ppf(0.975, df=n - 1))  # 4.303 for n=3 (df=2)
+    ci95 = t_crit * std / math.sqrt(n)
+    return SeedSummary(n_seeds=n, mean=mean, std=std, ci95_half_width=ci95)
 
 
 def compute_class_weights(train_labels: Sequence[int], num_classes: int) -> torch.Tensor:
