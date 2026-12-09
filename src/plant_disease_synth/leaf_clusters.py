@@ -197,6 +197,9 @@ def _build_backbone(name: str, device: torch.device) -> torch.nn.Module:
     elif name == "convnext_tiny":
         model = models.convnext_tiny(weights=models.ConvNeXt_Tiny_Weights.DEFAULT)
         model.classifier[2] = torch.nn.Identity()
+    elif name == "vit_b_16":
+        model = models.vit_b_16(weights=models.ViT_B_16_Weights.DEFAULT)
+        model.heads = torch.nn.Identity()
     else:
         raise ValueError(f"Unsupported backbone: {name}")
     return model.to(device).eval()
@@ -257,10 +260,13 @@ def cmd_sample_calibration(args: argparse.Namespace) -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     embs, lbls = extract_d4_embeddings(
-        args.image_root, all_recs, "resnet18", args.batch_size, device
+        args.image_root, all_recs, args.backbone, args.batch_size, device
     )
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    torch.save({"embeddings": embs, "labels": lbls, "records": all_recs}, args.out_dir / "d4_resnet18.pt")
+    torch.save(
+        {"embeddings": embs, "labels": lbls, "records": all_recs},
+        args.out_dir / f"d4_{args.backbone}.pt",
+    )
 
     rng = random.Random(args.seed)
     band_buckets: list[list[dict]] = [[] for _ in CALIBRATION_BANDS]
@@ -327,6 +333,11 @@ def cmd_build_splits(args: argparse.Namespace) -> None:
         cal_metrics = compute_calibration_metrics(cal_pairs, args.threshold)
         print("Calibration metrics:", json.dumps(cal_metrics), flush=True)
 
+    embs2: torch.Tensor | None = None
+    if args.embeddings_pt_2 is not None and args.threshold_2 is not None:
+        cache2 = torch.load(args.embeddings_pt_2, map_location="cpu", weights_only=False)
+        embs2 = cache2["embeddings"]
+
     clusters_by_class: dict[int, list[list[dict]]] = {}
     path_to_cluster: dict[str, str] = {}
     all_cluster_sizes: list[int] = []
@@ -338,7 +349,7 @@ def cmd_build_splits(args: argparse.Namespace) -> None:
         n = len(idx)
         e_d4 = embs[idx].to(device, dtype=torch.float32)
         e_canon = e_d4[:, 0, :]
-        edges: list[tuple[int, int]] = []
+        edges_set: set[tuple[int, int]] = set()
         for start in range(0, n, 512):
             end = min(n, start + 512)
             sims = compute_d4_max_similarity(e_d4[start:end], e_canon)
@@ -346,8 +357,19 @@ def cmd_build_splits(args: argparse.Namespace) -> None:
             for r_loc, c_glob in zip(rows.tolist(), cols.tolist()):
                 r_glob = start + r_loc
                 if c_glob > r_glob:
-                    edges.append((r_glob, c_glob))
-        groups = cluster_from_edges(n, edges)
+                    edges_set.add((r_glob, c_glob))
+        if embs2 is not None and args.threshold_2 is not None:
+            e2_d4 = embs2[idx].to(device, dtype=torch.float32)
+            e2_canon = e2_d4[:, 0, :]
+            for start in range(0, n, 512):
+                end = min(n, start + 512)
+                sims2 = compute_d4_max_similarity(e2_d4[start:end], e2_canon)
+                rows, cols = (sims2 >= args.threshold_2).nonzero(as_tuple=True)
+                for r_loc, c_glob in zip(rows.tolist(), cols.tolist()):
+                    r_glob = start + r_loc
+                    if c_glob > r_glob:
+                        edges_set.add((r_glob, c_glob))
+        groups = cluster_from_edges(n, edges_set)
         clusters_per_class[class_names[cid]] = len(groups)
         class_clusters: list[list[dict]] = []
         for g_idx, members in enumerate(groups):
@@ -402,14 +424,14 @@ def cmd_verify_splits(args: argparse.Namespace) -> None:
     test_recs = splits["splits"]["test"]
 
     tr_emb, tr_lbl = extract_d4_embeddings(
-        args.image_root, train_recs, "convnext_tiny", args.batch_size, device
+        args.image_root, train_recs, args.backbone, args.batch_size, device
     )
     te_emb, te_lbl = extract_d4_embeddings(
-        args.image_root, test_recs, "convnext_tiny", args.batch_size, device
+        args.image_root, test_recs, args.backbone, args.batch_size, device
     )
 
     max_sims: list[float] = []
-    top_pairs: list[dict] = []
+    all_1nn: list[dict] = []
     for cid in range(splits["num_classes"]):
         tr_idx = (tr_lbl == cid).nonzero(as_tuple=True)[0]
         te_idx = (te_lbl == cid).nonzero(as_tuple=True)[0]
@@ -422,7 +444,7 @@ def cmd_verify_splits(args: argparse.Namespace) -> None:
         best_s, best_j = sims.max(dim=1)
         for i_loc, (s_val, j_loc) in enumerate(zip(best_s.tolist(), best_j.tolist())):
             max_sims.append(s_val)
-            top_pairs.append(
+            all_1nn.append(
                 {
                     "sim": round(s_val, 4),
                     "path_a": test_recs[int(te_idx[i_loc])]["path"],
@@ -430,21 +452,34 @@ def cmd_verify_splits(args: argparse.Namespace) -> None:
                 }
             )
 
-    top_pairs.sort(key=lambda x: -x["sim"])
-    top50 = top_pairs[:50]
+    all_1nn.sort(key=lambda x: -x["sim"])
+    top50 = all_1nn[:50]
     for idx, row in enumerate(top50):
         row["pair_id"] = idx
 
+    rng = random.Random(42)
+    verify_bands = [(0.88, 0.92), (0.92, 0.95), (0.95, 1.0001)]
+    band_counts: dict[str, int] = {}
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    for b_idx, (lo, hi) in enumerate(verify_bands):
+        in_band = [p for p in all_1nn if lo <= p["sim"] < hi]
+        band_counts[f"[{lo:.2f}, {min(hi, 1.0):.2f})"] = len(in_band)
+        rng.shuffle(in_band)
+        sample = in_band[:20]
+        for idx, row in enumerate(sample):
+            row["pair_id"] = idx
+        _save_pair_sheet(args.image_root, sample, args.out_dir / f"verify_band_{b_idx}.png")
+
     sims_t = torch.tensor(max_sims)
     report = {
-        "verifier_backbone": "convnext_tiny_d4",
+        "verifier_backbone": f"{args.backbone}_d4",
         "num_test_checked": len(max_sims),
         "median_1nn_sim": float(sims_t.median().item()),
         "p95_1nn_sim": float(sims_t.quantile(0.95).item()),
         "max_1nn_sim": float(sims_t.max().item()),
+        "band_counts": band_counts,
         "top50_pairs": top50,
     }
-    args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.out_dir / "verify_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     _save_pair_sheet(args.image_root, top50, args.out_dir / "verify_top50_pairs.png")
     print(json.dumps({k: v for k, v in report.items() if k != "top50_pairs"}, indent=2), flush=True)
@@ -458,6 +493,7 @@ def main() -> None:
     p1.add_argument("--image-root", type=Path, required=True)
     p1.add_argument("--splits-json", type=Path, required=True)
     p1.add_argument("--out-dir", type=Path, required=True)
+    p1.add_argument("--backbone", type=str, default="resnet18", choices=["resnet18", "convnext_tiny", "vit_b_16"])
     p1.add_argument("--per-band", type=int, default=20)
     p1.add_argument("--batch-size", type=int, default=64)
     p1.add_argument("--seed", type=int, default=42)
@@ -466,6 +502,8 @@ def main() -> None:
     p2.add_argument("--splits-json", type=Path, required=True)
     p2.add_argument("--embeddings-pt", type=Path, required=True)
     p2.add_argument("--threshold", type=float, required=True)
+    p2.add_argument("--embeddings-pt-2", type=Path, default=None)
+    p2.add_argument("--threshold-2", type=float, default=None)
     p2.add_argument("--output-json", type=Path, required=True)
     p2.add_argument("--calibration-json", type=Path, default=None)
     p2.add_argument("--seed", type=int, default=42)
@@ -474,6 +512,7 @@ def main() -> None:
     p3.add_argument("--image-root", type=Path, required=True)
     p3.add_argument("--splits-json", type=Path, required=True)
     p3.add_argument("--out-dir", type=Path, required=True)
+    p3.add_argument("--backbone", type=str, default="vit_b_16", choices=["convnext_tiny", "vit_b_16"])
     p3.add_argument("--batch-size", type=int, default=64)
 
     args = parser.parse_args()
