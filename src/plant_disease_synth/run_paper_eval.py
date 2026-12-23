@@ -176,11 +176,10 @@ def run_experiment_a_nfe_kid(
     batch_size: int = 16,
 ) -> dict[str, Any]:
     cfg = yaml.safe_load(dit_cfg_path.read_text(encoding="utf-8"))
-    model = build_dit_from_cfg(cfg, device)
-    ema = WarmupEMA(model, max_decay=cfg["train"]["ema_decay"])
-    opt = torch.optim.AdamW(model.parameters(), lr=1e-4)
-    load_checkpoint(dit_ckpt, model, ema, opt, scaler=None)
-    ema.apply_to(model)
+    model = build_dit_from_cfg(cfg, device=device)
+    ema = WarmupEMA(model, max_decay=float(cfg["training"]["ema_decay"]))
+    load_checkpoint(dit_ckpt, model, ema, device=device)
+    ema.copy_to(model)
     model.eval()
     vae = FrozenVAE.from_pretrained(device=device)
 
@@ -210,7 +209,8 @@ def run_experiment_a_nfe_kid(
                 shape=(bs, 4, 32, 32),
                 y=y,
                 num_steps=nfe,
-                cfg_scale=3.0,
+                cfg_scale=2.5,
+                null_class_idx=num_classes,
                 device=device,
             )
             imgs = vae.decode(z).clamp(-1.0, 1.0)
