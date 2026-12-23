@@ -176,7 +176,7 @@ def run_experiment_a_nfe_kid(
     batch_size: int = 16,
 ) -> dict[str, Any]:
     cfg = yaml.safe_load(dit_cfg_path.read_text(encoding="utf-8"))
-    model = build_dit_from_cfg(cfg).to(device)
+    model = build_dit_from_cfg(cfg, device)
     ema = WarmupEMA(model, max_decay=cfg["train"]["ema_decay"])
     opt = torch.optim.AdamW(model.parameters(), lr=1e-4)
     load_checkpoint(dit_ckpt, model, ema, opt, scaler=None)
